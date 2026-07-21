@@ -13,9 +13,9 @@ DEFAULT_ROLE_MODELS: dict[str, int] = {
 }
 
 DEFAULT_MODEL_PRESETS: dict[int, dict[str, str]] = {
-    1: {"name": "llama3.2:3b", "label": "Llama 3.2 3B", "role": "planner"},
+    1: {"name": "llama3.2:3b", "label": "Llama 3.2 3B", "role": "researcher"},
     2: {"name": "qwen2.5-coder:7b", "label": "Qwen2.5 Coder 7B", "role": "coder"},
-    3: {"name": "gemma2:2b", "label": "Gemma 2 2B", "role": "researcher"},
+    3: {"name": "gemma2:2b", "label": "Gemma 2 2B", "role": "planner"},
     4: {"name": "phi3:mini", "label": "Phi 3 Mini", "role": "reviewer"},
 }
 

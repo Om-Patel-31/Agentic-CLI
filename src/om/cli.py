@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import typer
@@ -67,10 +68,16 @@ def status(workspace: Path = typer.Option(Path.cwd(), help="Workspace root to in
 
 
 @app.command()
-def dashboard(workspace: Path = typer.Option(Path.cwd(), help="Workspace root to inspect.")) -> None:
-    """Render the starter dashboard view."""
+def dashboard(
+    workspace: Path = typer.Option(Path.cwd(), help="Workspace root to inspect."),
+    watch: bool = typer.Option(True, "--watch/--once", help="Keep the Rich dashboard live until Ctrl+C."),
+    refresh_per_second: float = typer.Option(2.0, min=0.2, max=10.0, help="Dashboard refresh rate."),
+) -> None:
+    """Show the live task and agent activity dashboard."""
     config = load_config(workspace)
-    render_dashboard(config)
+    config.ensure_paths()
+    SQLiteStore(config.state_db).initialize()
+    render_dashboard(config, watch=watch, refresh_per_second=refresh_per_second)
 
 
 @models_app.command("list")
@@ -158,9 +165,6 @@ def build(
                 raise typer.BadParameter(f"Unknown model number {number} for {role}. Run `om models list` first.")
             role_model_ids[role] = number
 
-    if role_model_ids != config.role_model_ids:
-        config.save_role_model_ids(role_model_ids)
-
     result = run_build(
         store=store,
         model_names={role: DEFAULT_MODEL_PRESETS[number]["name"] for role, number in role_model_ids.items()},
@@ -178,15 +182,15 @@ def build(
     table.add_row("Coder", "Done")
     table.add_row("Reviewer", "Done")
 
-    console.print(Panel.fit(f"Task: {result.summary.task.title}\nStatus: completed", title="om build"))
+    console.print(Panel.fit(f"Task: {result.summary.task.title}\nStatus: completed", title="om task"))
     console.print(
         Panel.fit(
             "\n".join(
                 [
-                    f"Planner: {config.model_label_for_role('planner')} ({config.model_name_for_role('planner')})",
-                    f"Coder: {config.model_label_for_role('coder')} ({config.model_name_for_role('coder')})",
-                    f"Research: {config.model_label_for_role('researcher')} ({config.model_name_for_role('researcher')})",
-                    f"Reviewer: {config.model_label_for_role('reviewer')} ({config.model_name_for_role('reviewer')})",
+                    f"Planner: {DEFAULT_MODEL_PRESETS[role_model_ids['planner']]['label']} ({DEFAULT_MODEL_PRESETS[role_model_ids['planner']]['name']})",
+                    f"Coder: {DEFAULT_MODEL_PRESETS[role_model_ids['coder']]['label']} ({DEFAULT_MODEL_PRESETS[role_model_ids['coder']]['name']})",
+                    f"Research: {DEFAULT_MODEL_PRESETS[role_model_ids['researcher']]['label']} ({DEFAULT_MODEL_PRESETS[role_model_ids['researcher']]['name']})",
+                    f"Reviewer: {DEFAULT_MODEL_PRESETS[role_model_ids['reviewer']]['label']} ({DEFAULT_MODEL_PRESETS[role_model_ids['reviewer']]['name']})",
                 ]
             ),
             title="Selected Models",
@@ -205,6 +209,56 @@ def build(
         console.print("Sources used by research: none (offline/local only)")
 
 
+@app.command(name="run")
+def run_task(
+    title: str = typer.Argument(..., help="Short task title."),
+    description: str = typer.Argument("", help="Optional task details."),
+    workspace: Path = typer.Option(Path.cwd(), help="Workspace in which to run the task."),
+) -> None:
+    """Run a task with the saved defaults; initialization happens automatically."""
+    build(
+        title=title,
+        description=description,
+        planner_model=0,
+        coder_model=0,
+        researcher_model=0,
+        reviewer_model=0,
+        workspace=workspace,
+    )
+
+
 @app.callback()
-def main() -> None:
+def app_callback() -> None:
     """Entry point for the om CLI."""
+
+
+def _expand_shorthand(arguments: list[str]) -> list[str]:
+    """Translate ``om <model> do <task>`` into the regular build command."""
+    if len(arguments) < 4 or arguments[2].lower() != "do":
+        return arguments
+
+    try:
+        model_id = int(arguments[1])
+    except ValueError:
+        return arguments
+
+    task_parts = arguments[3:]
+    forwarded_options: list[str] = []
+    for index, value in enumerate(task_parts):
+        if value == "--workspace" or value.startswith("--workspace="):
+            forwarded_options = task_parts[index:]
+            task_parts = task_parts[:index]
+            break
+
+    task = " ".join(task_parts).strip()
+    if not task:
+        return arguments
+
+    overrides = [option for role in ("planner", "researcher", "coder", "reviewer") for option in (f"--{role}-model", str(model_id))]
+    return [arguments[0], "build", task, *overrides, *forwarded_options]
+
+
+def main() -> None:
+    """Run the CLI, including the concise model/task shorthand."""
+    sys.argv[:] = _expand_shorthand(sys.argv)
+    app()

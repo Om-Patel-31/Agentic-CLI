@@ -75,15 +75,30 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-## First run
+## Quick start
 
-Initialize the local workspace state:
+After installing, run a task directly. `om` creates `.om/`, its settings, and
+the SQLite database automatically on the first task.
 
 ```powershell
-python -m om init
+python -m om run "Bootstrap parser" "Create the first task pipeline."
 ```
 
-That creates the `.om/` directory and SQLite database for the current workspace.
+Or choose one of the numbered local models and use the shortest task form:
+
+```powershell
+python -m om 2 do "Bootstrap parser"
+```
+
+This uses model `2` for every role for that run only; it does not change the
+saved role assignments. Run `python -m om models list` to see the numbers.
+
+For a fresh checkout, the setup script and the short task command are enough:
+
+```powershell
+.\bootstrap.ps1
+.\.venv\Scripts\om.exe run "Bootstrap parser" "Create the first task pipeline."
+```
 
 ## Common commands
 
@@ -114,8 +129,11 @@ Persists the recommended offline role assignments into `.om/settings.json`.
 ### Run a task
 
 ```powershell
-python -m om build "Bootstrap parser" --description "Create the first task pipeline."
+python -m om run "Bootstrap parser" "Create the first task pipeline."
 ```
+
+`run` uses the saved defaults and requires no prior `init` or model-selection
+command. `build` remains available when you need per-role model overrides.
 
 You can also override a single task run without changing saved defaults:
 
@@ -129,7 +147,9 @@ python -m om build "Role model test" --planner-model 3 --coder-model 2 --researc
 python -m om dashboard
 ```
 
-Shows the current role assignments and model numbers in a terminal dashboard.
+Opens a live Rich dashboard showing agent models, recent tasks, and persisted
+messages flowing through the agent bus. Press `Ctrl+C` to close it. Use
+`python -m om dashboard --once` for a single snapshot.
 
 ## Offline behavior
 
@@ -156,38 +176,7 @@ If no external source is available, it will say that no websites were used.
 
 ## Notes
 
-- The CLI entrypoint is `om`
-- The package is installed from `src/om`
-- The current workflow is planner -> researcher -> coder -> reviewer
-
-- A packaged Python project for Python 3.12+
-- A Typer-based `om` CLI entrypoint
-- SQLite-backed core primitives for tasks, messages, and events
-- Lightweight agent, tool, model, and dashboard stubs
-
-## Next steps
-
-1. Create a virtual environment and install the project in editable mode.
-2. Run `om init` to create the local workspace folders and SQLite database.
-3. Wire the planner, coder, reviewer, and researcher agents into the bus.
-4. Replace the placeholder dashboard with a live Rich or Textual view.
-
-## Local setup
-
-If `om` is not recognized, install the project into the active Python environment first:
-
-```powershell
-py -3.10 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -e .
-om init
-```
-
-If you prefer a requirements file, use `python -m pip install -r requirements.txt` after activating the environment.
-
-## Commands
-
-- `om init` prepares the local project state.
-- `om status` shows the configured paths and runtime defaults.
-- `om dashboard` opens the starter dashboard view.
+- The CLI entrypoint is `om`.
+- The package is installed from `src/om`.
+- The current workflow is planner -> researcher -> coder -> reviewer.
+- `om init` is still available when you want to prepare a workspace before running work.

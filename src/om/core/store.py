@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from om.core.schema import TaskCreateRequest, TaskRecord, TaskStatus
+from om.core.schema import BusMessage, TaskCreateRequest, TaskRecord, TaskStatus
 
 
 @dataclass(slots=True)
@@ -26,6 +26,7 @@ class SQLiteStore:
                 CREATE TABLE IF NOT EXISTS tasks (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     title TEXT NOT NULL,
+                    description TEXT NOT NULL DEFAULT '',
                     owner TEXT,
                     status TEXT NOT NULL,
                     priority INTEGER NOT NULL DEFAULT 50,
@@ -69,6 +70,9 @@ class SQLiteStore:
                 );
                 """
             )
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(tasks)")}
+            if "description" not in columns:
+                connection.execute("ALTER TABLE tasks ADD COLUMN description TEXT NOT NULL DEFAULT ''")
 
     def record_event(self, event_type: str, source: str, data: dict[str, object] | None = None) -> None:
         payload = json.dumps(data or {}, ensure_ascii=True)
@@ -85,10 +89,10 @@ class SQLiteStore:
         with self.connect() as connection:
             cursor = connection.execute(
                 """
-                INSERT INTO tasks(title, owner, status, priority, payload, created_at)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO tasks(title, description, owner, status, priority, payload, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
-                (request.title, request.owner, TaskStatus.queued.value, request.priority, payload, created_at),
+                (request.title, request.description, request.owner, TaskStatus.queued.value, request.priority, payload, created_at),
             )
             task_id = int(cursor.lastrowid)
 
@@ -107,6 +111,25 @@ class SQLiteStore:
         with self.connect() as connection:
             connection.execute("UPDATE tasks SET status = ? WHERE id = ?", (status.value, task_id))
 
+    def record_message(self, message: BusMessage) -> None:
+        """Persist a bus message so the dashboard can show current activity."""
+        with self.connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO messages(sender, receiver, kind, task_id, status, payload, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    message.sender,
+                    message.receiver,
+                    message.kind.value,
+                    message.task_id,
+                    message.status.value,
+                    json.dumps(message.payload, ensure_ascii=True, default=str),
+                    message.created_at.isoformat(),
+                ),
+            )
+
     def add_artifact(self, task_id: int | None, path: str, kind: str, hash_value: str | None = None) -> None:
         created_at = datetime.now(timezone.utc).isoformat()
         with self.connect() as connection:
@@ -117,5 +140,13 @@ class SQLiteStore:
 
     def list_task_rows(self) -> list[sqlite3.Row]:
         with self.connect() as connection:
-            rows = connection.execute("SELECT id, title, owner, status, priority, payload, created_at FROM tasks ORDER BY id DESC").fetchall()
+            rows = connection.execute("SELECT id, title, description, owner, status, priority, payload, created_at FROM tasks ORDER BY id DESC").fetchall()
+        return list(rows)
+
+    def list_recent_messages(self, limit: int = 12) -> list[sqlite3.Row]:
+        with self.connect() as connection:
+            rows = connection.execute(
+                "SELECT sender, receiver, kind, task_id, status, created_at FROM messages ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
         return list(rows)

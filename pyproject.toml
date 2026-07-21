@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-om = "om.cli:app"
+om = "om.cli:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
