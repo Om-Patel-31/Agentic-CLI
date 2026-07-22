@@ -1,1 +1,0 @@
-"""Worker agents for om."""
